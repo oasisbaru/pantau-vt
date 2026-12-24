@@ -24,24 +24,45 @@
   [data-bs-theme=light] .card,[data-bs-theme=light] .table{--bs-card-bg:#e9e7e2;--bs-table-bg:#e9e7e2}
   [data-bs-theme=light] .form-control,[data-bs-theme=light] .form-select{background-color:#e9e7e2}
   td.title{min-width:200px}
+  body{font-family:Roboto,system-ui,sans-serif;font-size:.9rem}
+  [data-bs-theme=dark]{--bs-body-bg:#282828;--bs-body-bg-rgb:40,40,40;--bs-tertiary-bg:#1f1f1f}
+  .card{box-shadow:none!important;--bs-card-bg:var(--bs-body-bg)}
+  .shell{display:flex;align-items:flex-start}
+  main{flex:1;min-width:0}
+  #side{position:sticky;top:57px;width:200px;height:calc(100vh - 57px);background:var(--bs-body-bg);border-right:1px solid var(--bs-border-color)}
+  #side button{display:flex;gap:16px;align-items:center;width:100%;padding:12px 20px;border:0;border-left:3px solid transparent;background:none;color:var(--bs-secondary-color)}
+  #side button.on{color:var(--bs-body-color);border-left-color:#f03;background:var(--bs-tertiary-bg);font-weight:600}
+  .stat{border-width:0 0 3px;border-radius:0}
+  .stat.on{border-color:#f03}
+  @media(max-width:767px){
+    .shell{display:block}
+    #side{display:flex;position:fixed;top:auto;bottom:0;width:100%;height:auto;z-index:1030;border-top:1px solid var(--bs-border-color)}
+    #side button{flex-direction:column;gap:2px;padding:8px 0;border:0;font-size:.75rem}
+    main{padding-bottom:80px!important}
+  }
 </style>
 </head>
 <body>
 <nav class="navbar bg-body border-bottom sticky-top">
-  <div class="container" style="max-width:1200px">
+  <div class="container">
     <span class="navbar-brand fw-semibold"><i class="bi bi-youtube text-danger me-2"></i>Pantauan</span>
     <div class="d-flex gap-2">
-      <button id="accBtn" class="btn btn-outline-secondary btn-sm"><i class="bi bi-people me-1"></i>Akun</button>
-      <button id="photoBtn" class="btn btn-outline-secondary btn-sm">Foto</button>
       <button id="theme" class="btn btn-outline-secondary btn-sm" aria-label="Mode gelap"><i class="bi bi-moon-stars"></i></button>
       <button id="reload" class="btn btn-outline-secondary btn-sm" aria-label="Muat ulang"><i class="bi bi-arrow-clockwise"></i></button>
       <button id="pause" class="btn btn-warning btn-sm" disabled>Jeda upload</button>
     </div>
   </div>
 </nav>
-<main class="container py-3" style="max-width:1200px">
+<div class="shell">
+<nav id="side">
+  <button id="videoBtn" class="on"><i class="bi bi-collection-play"></i><span>Video</span></button>
+  <button id="accBtn"><i class="bi bi-people"></i><span>Akun</span></button>
+  <button id="photoBtn"><i class="bi bi-images"></i><span>Foto</span></button>
+  <button id="helpBtn"><i class="bi bi-question-circle"></i><span>Panduan</span></button>
+</nav>
+<main class="p-3">
   <div id="notice" class="alert alert-warning py-2" hidden></div>
-  <div id="accPanel" class="card card-body mb-3" hidden>
+  <div id="accPanel" class="card card-body" hidden>
     <div class="row g-2">
       <div class="col-6 col-md-3"><input id="aUser" class="form-control" placeholder="Username atau link profil"></div>
       <div class="col-6 col-md-3"><input id="aFolder" class="form-control" list="folders" placeholder="Folder (kosong = username)"><datalist id="folders"></datalist></div>
@@ -53,6 +74,7 @@
     <div id="accList" class="list-group list-group-flush mt-2"></div>
   </div>
   <div id="photoPanel" class="card card-body mb-3" hidden><div id="photoList" class="list-group list-group-flush"></div></div>
+  <div id="videoPage">
   <div id="estimate" class="small text-body-secondary mb-2"></div>
   <div class="row row-cols-4 g-2 mb-3" id="summary"></div>
   <div class="row g-2 mb-3">
@@ -61,14 +83,28 @@
     <div class="col-6 col-md-3"><select id="folder" class="form-select"></select></div>
   </div>
   <div class="d-flex justify-content-end mb-2">
-    <div class="btn-group btn-group-sm">
+    <div class="btn-group btn-group-sm d-none d-md-inline-flex">
       <button id="vTable" class="btn btn-outline-primary"><i class="bi bi-table me-1"></i>Tabel</button>
       <button id="vGrid" class="btn btn-outline-primary"><i class="bi bi-grid me-1"></i>Grid</button>
     </div>
   </div>
   <div id="list"><div class="text-center py-5"><div class="spinner-border"></div></div></div>
   <div class="text-center mt-3"><button id="more" class="btn btn-outline-primary" hidden>Tampilkan lebih banyak</button></div>
+  </div>
+  <div id="helpPanel" class="card card-body" hidden>
+    <h5>Cookies TikTok</h5>
+    <div id="cookieState" class="mb-3"></div>
+    <ol>
+      <li>Di komputer, buat profil browser baru dan login ke TikTok.</li>
+      <li>Pasang ekstensi pengekspor cookies.txt tepercaya, cek penerbit dan ulasannya.</li>
+      <li>Buka tiktok.com, ekspor cookies situs ini saja (format Netscape). Jangan logout.</li>
+      <li>Di GitHub: Settings, Secrets and variables, Actions. Simpan sebagai <code>TIKTOK_COOKIES_1</code> atau <code>TIKTOK_COOKIES_2</code>.</li>
+      <li>Hapus file cookies.txt dari komputer.</li>
+    </ol>
+    <p class="small mb-0">Jangan kirim isi cookies ke chat, Sheet, Drive, atau kode. Kalau bocor, logout dari semua perangkat dan ganti password.</p>
+  </div>
 </main>
+</div>
 <script>
 const LABEL = {Queued:'Antre', Processing:'Diproses', Done:'Selesai', Failed:'Gagal', Paused:'Dijeda'};
 const COLOR = {Queued:'secondary', Processing:'primary', Done:'success', Failed:'danger', Paused:'warning'};
@@ -81,6 +117,19 @@ function saveHash() {
 }
 let data = {rows: []}, status = '', shown = 50, editing = '';
 const $ = id => document.getElementById(id);
+const phone = matchMedia('(max-width:767px)');
+const PAGES = {videoBtn: 'videoPage', accBtn: 'accPanel', photoBtn: 'photoPanel', helpBtn: 'helpPanel'};
+const STATE = {ok: 'aktif', kosong: 'belum diisi', segera: 'segera habis', kedaluwarsa: 'kedaluwarsa', 'tanpa-sesi': 'tidak berisi sesi login', cek: 'perlu dicek'};
+
+function renderCookies() {
+  const [repo, ...slots] = data.cookies || [];
+  const box = $('cookieState');
+  box.replaceChildren(...slots.map(l => { const [n, s] = l.trim().split(' '); return el('div', 'Slot ' + n + ': ' + (STATE[s] || s)); }));
+  if (!repo) return box.replaceChildren(el('div', 'Status muncul setelah pengunduh jalan sekali.'));
+  const a = el('a', 'Buka Secrets di GitHub', 'btn btn-outline-primary btn-sm mt-2');
+  a.href = 'https://github.com/' + repo.trim() + '/settings/secrets/actions';
+  box.append(a);
+}
 // Bermasalah: upload gagal atau file ditahan
 const inStatus = (r, s) => !s || (s === 'Problem' ? r.status === 'Failed' || r.held : r.status === s);
 
@@ -174,6 +223,7 @@ function renderPhotos() {
 function render() {
   renderAccounts();
   renderPhotos();
+  renderCookies();
   $('estimate').textContent = data.daysLeft ? 'Antrean habis sekitar ' + data.daysLeft + ' hari lagi.' : '';
   $('pause').disabled = false;
   $('pause').textContent = data.paused ? 'Lanjutkan upload' : 'Jeda upload';
@@ -204,7 +254,7 @@ function render() {
   const rows = scoped.filter(r => inStatus(r, status));
   $('vTable').classList.toggle('active', view === 'table');
   $('vGrid').classList.toggle('active', view === 'grid');
-  $('list').replaceChildren((view === 'grid' ? grid : table)(rows.slice(0, shown)));
+  $('list').replaceChildren((phone.matches || view === 'grid' ? grid : table)(rows.slice(0, shown)));
   if (!rows.length) $('list').replaceChildren(el('div', 'Tidak ada video.', 'text-center text-body-secondary py-5'));
   $('more').hidden = rows.length <= shown;
 }
@@ -257,7 +307,7 @@ function titleCell(tag, r) {
 }
 
 function table(rows) {
-  const wrap = el('div', '', 'card shadow-sm table-responsive');
+  const wrap = el('div', '', 'card table-responsive');
   const t = el('table', '', 'table table-hover mb-0');
   const head = t.createTHead().insertRow();
   ['', 'Judul', 'Akun', 'Folder', 'Status', 'Diupload', 'Aksi'].forEach(name => head.append(el('th', name)));
@@ -275,10 +325,10 @@ function table(rows) {
 }
 
 function grid(rows) {
-  const g = el('div', '', 'row row-cols-2 row-cols-md-3 row-cols-lg-4 g-2');
+  const g = el('div', '', 'row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-3');
   rows.forEach(r => {
     const col = el('div', '', 'col');
-    const card = el('div', '', 'card shadow-sm h-100');
+    const card = el('div', '', 'card h-100');
     const body = el('div', '', 'card-body p-2 d-flex flex-column gap-2');
     const meta = el('div', '', 'small text-body-secondary title');
     meta.append(...badges(r), ' ' + [r.user, r.folder, r.uploadedAt].filter(Boolean).join(' · '));
@@ -299,12 +349,14 @@ function setView(v) {
 }
 $('vTable').onclick = () => setView('table');
 $('vGrid').onclick = () => setView('grid');
-$('accBtn').onclick = () => { $('accPanel').hidden = !$('accPanel').hidden; };
 $('aMode').onchange = () => { $('aSince').disabled = $('aMode').value !== 'sejak'; };
 $('aAdd').onclick = async () => {
   if (await call('saveAccount', $('aUser').value, $('aFolder').value, $('aMode').value, $('aSince').value, !!editing)) setForm();
 };
-$('photoBtn').onclick = () => { $('photoPanel').hidden = !$('photoPanel').hidden; };
+for (const id in PAGES) $(id).onclick = () => {
+  for (const k in PAGES) { $(PAGES[k]).hidden = k !== id; $(k).classList.toggle('on', k === id); }
+};
+phone.onchange = () => render();
 $('reload').onclick = () => call('getData');
 $('pause').onclick = () => call('setPaused', !data.paused);
 $('user').onchange = $('folder').onchange = () => { shown = 50; render(); };
