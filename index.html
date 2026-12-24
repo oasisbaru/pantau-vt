@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html data-bs-theme="light">
+<html data-bs-theme="dark">
 <head>
 <base target="_blank">
 <meta charset="utf-8">
@@ -17,6 +17,10 @@
   .title{overflow-wrap:anywhere}
   .grid-thumb{width:100%;aspect-ratio:16/9;object-fit:cover}
   td{vertical-align:middle}
+  /* mode terang dibuat redup */
+  [data-bs-theme=light]{--bs-body-bg:#e9e7e2;--bs-body-bg-rgb:233,231,226;--bs-tertiary-bg:#d8d5ce;--bs-secondary-bg-subtle:#cfccc4;--bs-border-color:#c3bfb6}
+  [data-bs-theme=light] .card,[data-bs-theme=light] .table{--bs-card-bg:#e9e7e2;--bs-table-bg:#e9e7e2}
+  [data-bs-theme=light] .form-control,[data-bs-theme=light] .form-select{background-color:#e9e7e2}
   td.title{min-width:200px}
 </style>
 </head>
@@ -54,9 +58,9 @@ const COLOR = {Queued:'secondary', Processing:'primary', Done:'success', Failed:
 // Alamat: .../#KODE atau .../#KODE&grid&dark  (tidak ada yang disimpan di browser)
 const [code, ...flags] = location.hash.slice(1).split('&');
 let view = flags.includes('grid') ? 'grid' : 'table';
-let dark = flags.includes('dark');
+let dark = !flags.includes('light');
 function saveHash() {
-  history.replaceState(null, '', '#' + [code, view === 'grid' && 'grid', dark && 'dark'].filter(Boolean).join('&'));
+  history.replaceState(null, '', '#' + [code, view === 'grid' && 'grid', !dark && 'light'].filter(Boolean).join('&'));
 }
 let data = {rows: []}, status = '', shown = 50;
 const $ = id => document.getElementById(id);
