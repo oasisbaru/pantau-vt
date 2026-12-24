@@ -12,6 +12,7 @@
 <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
 <style>
   body{background:var(--bs-tertiary-bg)}
+  @media(min-width:768px){#summary>*{flex:1 0 0;width:auto}}
   .stat{cursor:pointer;border:2px solid transparent}
   .stat.on{border-color:var(--bs-primary)}
   .thumb{width:112px;height:63px;object-fit:cover;flex:none}
@@ -38,7 +39,7 @@
 </nav>
 <main class="container py-3" style="max-width:1200px">
   <div id="notice" class="alert alert-warning py-2" hidden></div>
-  <div class="row row-cols-3 row-cols-md-6 g-2 mb-3" id="summary"></div>
+  <div class="row row-cols-4 g-2 mb-3" id="summary"></div>
   <div class="row g-2 mb-3">
     <div class="col-12 col-md-6"><input id="search" type="search" class="form-control" placeholder="Cari judul"></div>
     <div class="col-6 col-md-3"><select id="user" class="form-select"></select></div>
@@ -65,6 +66,8 @@ function saveHash() {
 }
 let data = {rows: []}, status = '', shown = 50;
 const $ = id => document.getElementById(id);
+// Bermasalah: upload gagal atau file ditahan
+const inStatus = (r, s) => !s || (s === 'Problem' ? r.status === 'Failed' || r.held : r.status === s);
 
 function el(tag, text, cls) {
   const e = document.createElement(tag);
@@ -120,17 +123,17 @@ function render() {
     (!$('user').value || r.user === $('user').value) && (!$('folder').value || r.folder === $('folder').value) &&
     r.title.toLowerCase().includes($('search').value.toLowerCase()));
 
-  $('summary').replaceChildren(...['', ...Object.keys(LABEL)].map(s => {
-    const count = s ? scoped.filter(r => r.status === s).length : scoped.length;
+  $('summary').replaceChildren(...['', ...Object.keys(LABEL), 'Problem'].map(s => {
+    const count = scoped.filter(r => inStatus(r, s)).length;
     const col = el('div', '', 'col');
     const box = el('div', '', 'card stat h-100 text-center p-2' + (s === status ? ' on' : ''));
-    box.append(el('div', String(count), 'fs-4 fw-bold text-' + (COLOR[s] || 'body')), el('div', LABEL[s] || 'Semua', 'small text-body-secondary'));
+    box.append(el('div', String(count), 'fs-4 fw-bold text-' + (s === 'Problem' ? 'danger' : COLOR[s] || 'body')), el('div', s === 'Problem' ? 'Bermasalah' : LABEL[s] || 'Semua', 'small text-body-secondary'));
     box.onclick = () => { status = s; shown = 50; render(); };
     col.append(box);
     return col;
   }));
 
-  const rows = scoped.filter(r => !status || r.status === status);
+  const rows = scoped.filter(r => inStatus(r, status));
   $('vTable').classList.toggle('active', view === 'table');
   $('vGrid').classList.toggle('active', view === 'grid');
   $('list').replaceChildren((view === 'grid' ? grid : table)(rows.slice(0, shown)));
@@ -150,7 +153,11 @@ function thumbnail(r, cls) {
   return box;
 }
 
-const badge = r => el('span', LABEL[r.status] || r.status, 'badge text-bg-' + (COLOR[r.status] || 'secondary'));
+function badges(r) {
+  const list = [el('span', LABEL[r.status] || r.status, 'badge text-bg-' + (COLOR[r.status] || 'secondary'))];
+  if (r.held) list.push(el('span', 'Ditahan', 'badge text-bg-danger ms-1'));
+  return list;
+}
 
 function actionsFor(r) {
   const actions = el('div', '', 'd-flex flex-wrap gap-2');
@@ -187,7 +194,7 @@ function table(rows) {
     const tr = body.insertRow();
     tr.insertCell().append(thumbnail(r, 'thumb rounded'));
     tr.append(titleCell('td', r), el('td', r.user), el('td', r.folder));
-    tr.insertCell().append(badge(r));
+    tr.insertCell().append(...badges(r));
     tr.append(el('td', r.uploadedAt || '-', 'text-nowrap small'));
     tr.insertCell().append(actionsFor(r));
   });
@@ -202,7 +209,7 @@ function grid(rows) {
     const card = el('div', '', 'card shadow-sm h-100');
     const body = el('div', '', 'card-body p-2 d-flex flex-column gap-2');
     const meta = el('div', '', 'small text-body-secondary title');
-    meta.append(badge(r), ' ' + [r.user, r.folder, r.uploadedAt].filter(Boolean).join(' · '));
+    meta.append(...badges(r), ' ' + [r.user, r.folder, r.uploadedAt].filter(Boolean).join(' · '));
     const actions = actionsFor(r);
     actions.classList.add('mt-auto');
     body.append(titleCell('div', r), meta, actions);
