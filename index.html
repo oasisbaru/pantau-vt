@@ -19,6 +19,8 @@
   .title{overflow-wrap:anywhere}
   .grid-thumb{width:100%;aspect-ratio:16/9;object-fit:cover}
   td{vertical-align:middle}
+  .avatar{width:40px;height:40px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:1.1rem}
+  body.locked .shell,body.locked #actions{display:none}
   /* mode terang dibuat redup */
   [data-bs-theme=light]{--bs-body-bg:#e9e7e2;--bs-body-bg-rgb:233,231,226;--bs-tertiary-bg:#d8d5ce;--bs-secondary-bg-subtle:#cfccc4;--bs-border-color:#c3bfb6}
   [data-bs-theme=light] .card,[data-bs-theme=light] .table{--bs-card-bg:#e9e7e2;--bs-table-bg:#e9e7e2}
@@ -42,17 +44,26 @@
   }
 </style>
 </head>
-<body>
+<body class="locked">
 <nav class="navbar bg-body border-bottom sticky-top">
   <div class="container">
     <span class="navbar-brand fw-semibold"><i class="bi bi-youtube text-danger me-2"></i>Pantauan</span>
     <div class="d-flex gap-2">
       <button id="theme" class="btn btn-outline-secondary btn-sm" aria-label="Mode gelap"><i class="bi bi-moon-stars"></i></button>
+      <div id="actions" class="d-flex gap-2">
       <button id="reload" class="btn btn-outline-secondary btn-sm" aria-label="Muat ulang"><i class="bi bi-arrow-clockwise"></i></button>
       <button id="pause" class="btn btn-warning btn-sm" disabled>Jeda upload</button>
+      </div>
     </div>
   </div>
 </nav>
+<form id="login" class="card card-body mx-auto mt-5" style="max-width:340px" hidden>
+  <label for="pw" class="form-label fw-semibold">Password</label>
+  <input id="pw" type="password" class="form-control mb-2" autocomplete="current-password" required>
+  <div id="loginError" class="small text-danger mb-2"></div>
+  <button id="loginBtn" class="btn btn-primary">Masuk</button>
+</form>
+<div id="boot" class="alert alert-warning m-3" hidden></div>
 <div class="shell">
 <nav id="side">
   <button id="videoBtn" class="on"><i class="bi bi-collection-play"></i><span>Video</span></button>
@@ -73,7 +84,8 @@
     <div class="form-text">Hanya akunmu sendiri atau yang pemiliknya sudah mengizinkan.</div>
     <div id="accList" class="list-group list-group-flush mt-2"></div>
   </div>
-  <div id="photoPanel" class="card card-body mb-3" hidden><div id="photoList" class="list-group list-group-flush"></div></div>
+  <div id="photoPanel" class="card card-body mb-3" hidden><div class="mb-2"><button id="dlPhoto" class="btn btn-outline-primary btn-sm"><i class="bi bi-download me-1"></i>Download TXT</button></div><div id="photoList" class="list-group list-group-flush"></div>
+    <details id="doneBox" class="mt-3" hidden><summary id="doneTitle"></summary><div id="doneList" class="list-group list-group-flush"></div></details></div>
   <div id="videoPage">
   <div id="estimate" class="small text-body-secondary mb-2"></div>
   <div class="row row-cols-4 g-2 mb-3" id="summary"></div>
@@ -82,7 +94,8 @@
     <div class="col-6 col-md-3"><select id="user" class="form-select"></select></div>
     <div class="col-6 col-md-3"><select id="folder" class="form-select"></select></div>
   </div>
-  <div class="d-flex justify-content-end mb-2">
+  <div class="d-flex justify-content-between mb-2">
+    <button id="dlVideo" class="btn btn-outline-primary btn-sm"><i class="bi bi-download me-1"></i>Download TXT</button>
     <div class="btn-group btn-group-sm d-none d-md-inline-flex">
       <button id="vTable" class="btn btn-outline-primary"><i class="bi bi-table me-1"></i>Tabel</button>
       <button id="vGrid" class="btn btn-outline-primary"><i class="bi bi-grid me-1"></i>Grid</button>
@@ -105,6 +118,17 @@
   </div>
 </main>
 </div>
+<dialog id="dl" class="border rounded p-3 bg-body text-body" style="width:min(360px,92vw)">
+  <h6 id="dlTitle"></h6>
+  <label class="form-check border-bottom pb-2 mb-2"><input id="dlAll" type="checkbox" class="form-check-input"> Pilih semua</label>
+  <div id="dlUsers" style="max-height:40vh;overflow:auto"></div>
+  <label for="dlName" class="form-label small mt-2 mb-1">Nama file</label>
+  <div class="input-group input-group-sm mb-3"><input id="dlName" class="form-control"><span class="input-group-text">.txt</span></div>
+  <div class="d-flex justify-content-end gap-2">
+    <button id="dlCancel" class="btn btn-outline-secondary btn-sm">Batal</button>
+    <button id="dlGo" class="btn btn-primary btn-sm">Download</button>
+  </div>
+</dialog>
 <script>
 const LABEL = {Queued:'Antre', Processing:'Diproses', Done:'Selesai', Failed:'Gagal', Paused:'Dijeda'};
 const COLOR = {Queued:'secondary', Processing:'primary', Done:'success', Failed:'danger', Paused:'warning'};
@@ -145,18 +169,32 @@ function button(text, icon, fn) {
 }
 
 function fail(message) {
-  $('notice').textContent = message;
-  $('notice').hidden = false;
+  const box = $(document.body.classList.contains('locked') ? 'boot' : 'notice');
+  box.textContent = message;
+  box.hidden = false;
+}
+
+// Password hanya disimpan selama halaman terbuka, tidak di browser
+let password = '';
+function lock(message) {
+  password = '';
+  document.body.classList.add('locked');
+  $('login').hidden = false;
+  $('loginError').textContent = message || '';
 }
 
 // credentials 'omit': tidak mengirim login Google, jadi banyak akun tidak mengganggu
 async function call(fn, ...args) {
   try {
     const res = await fetch('https://script.google.com/macros/s/' + code + '/exec', {
-      method: 'POST', credentials: 'omit', body: JSON.stringify({fn, args})
+      method: 'POST', credentials: 'omit', body: JSON.stringify({fn, args, pw: password})
     });
     const out = await res.json();
+    if (out.auth) return lock(out.error);
     if (!out.ok) return alert(out.error);
+    document.body.classList.remove('locked');
+    $('login').hidden = true;
+    $('boot').hidden = true;
     data = out.data;
     render();
     return true;
@@ -171,6 +209,80 @@ function options(select, all, values) {
   select.value = values.includes(current) ? current : '';
 }
 
+function avatar(user) {
+  let hue = 0;
+  for (const c of user) hue = (hue * 31 + c.charCodeAt(0)) % 360;
+  const box = el('div', user.replace(/[^a-z0-9]/gi, '').charAt(0).toUpperCase() || '?', 'avatar');
+  box.style.background = 'hsl(' + hue + ',55%,40%)';
+  box.setAttribute('aria-hidden', 'true');
+  return box;
+}
+
+// Download TXT: isinya {"folder": [link, ...]}, terlama dulu
+let dlItems = [], dlNamed = false;
+
+function folderOf(user) {
+  const found = (data.accounts || []).find(a => a.user === user) || data.rows.find(r => r.user === user);
+  return found ? found.folder : user;
+}
+
+function exportItems(kind) {
+  const list = kind === 'video'
+    ? data.rows.filter(r => r.status === 'Done' && !r.held && r.link)
+      .map(r => ({user: r.user, folder: r.folder, id: r.id, link: r.link}))
+    : (data.photos || []).map(p => ({user: p.user, folder: folderOf(p.user), id: p.id,
+      link: 'https://www.tiktok.com/@' + encodeURIComponent(p.user) + '/photo/' + p.id}));
+  return list.sort((a, b) => BigInt(a.id) < BigInt(b.id) ? -1 : 1);
+}
+
+function byFolder(items) {
+  const out = {};
+  items.forEach(x => (out[x.folder] = out[x.folder] || []).push(x.link));
+  return out;
+}
+
+const picked = () => [...$('dlUsers').querySelectorAll('input:checked')].map(i => i.value);
+const chosen = () => dlItems.filter(x => picked().includes(x.user));
+
+function dlRefresh() {
+  const boxes = $('dlUsers').querySelectorAll('input');
+  $('dlAll').checked = boxes.length > 0 && picked().length === boxes.length;
+  $('dlGo').disabled = !picked().length;
+  if (dlNamed) return;
+  const folders = Object.keys(byFolder(chosen()));
+  const today = new Date().toLocaleDateString('en-CA', {timeZone: 'Asia/Jakarta'});
+  $('dlName').value = folders.length === 1 ? folders[0] : $('dl').dataset.kind + '-' + today;
+}
+
+function openExport(kind) {
+  dlItems = exportItems(kind);
+  dlNamed = false;
+  $('dl').dataset.kind = kind;
+  $('dlTitle').textContent = kind === 'video' ? 'Download link video' : 'Download link foto';
+  const users = [...new Set(dlItems.map(x => x.user))].sort();
+  $('dlUsers').replaceChildren(...users.map(u => {
+    const label = el('label', '', 'form-check mb-1');
+    const box = el('input', '', 'form-check-input');
+    box.type = 'checkbox'; box.value = u; box.checked = true; box.onchange = dlRefresh;
+    label.append(box, ' @' + u + ' (' + dlItems.filter(x => x.user === u).length + ')');
+    return label;
+  }));
+  if (!users.length) $('dlUsers').textContent = 'Belum ada yang bisa didownload.';
+  dlRefresh();
+  $('dl').showModal();
+}
+
+function download() {
+  const text = JSON.stringify(byFolder(chosen()), null, 2);
+  const a = el('a');
+  a.href = URL.createObjectURL(new Blob([text], {type: 'text/plain;charset=utf-8'}));
+  a.download = ($('dlName').value.replace(/[\\/:*?"<>|]/g, '').trim() || 'daftar') + '.txt';
+  a.target = '_self';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  $('dl').close();
+}
+
 function renderAccounts() {
   const list = data.accounts || [];
   $('folders').replaceChildren(...[...new Set(list.map(a => a.folder))].map(f => new Option(f)));
@@ -178,13 +290,18 @@ function renderAccounts() {
     const item = el('div', '', 'list-group-item d-flex flex-wrap align-items-center gap-2 px-0');
     const since = a.since.replace(/(\d{4})(\d\d)(\d\d)/, '$3-$2-$1');
     const info = el('div', '', 'me-auto title');
-    info.append(el('div', '@' + a.user + (a.active ? '' : ' (dijeda)'), 'fw-semibold'),
+    const name = el('a', '@' + a.user, 'fw-semibold text-reset');
+    name.href = 'https://www.tiktok.com/@' + encodeURIComponent(a.user);
+    name.rel = 'noreferrer';
+    const head = el('div');
+    head.append(name, a.active ? '' : ' (dijeda)');
+    info.append(head,
       el('div', 'Folder ' + a.folder + ', ' + (since ? 'sejak ' + since : 'semua video'), 'small text-body-secondary'));
     const mine = data.rows.filter(r => r.user === a.user);
     const n = s => mine.filter(r => r.status === s).length;
     info.append(el('div', 'Antre ' + n('Queued') + ', terupload ' + n('Done') + ', gagal upload ' + n('Failed'), 'small'));
     if ((data.failedDownloads || []).includes(a.user)) info.append(el('div', 'Unduhan terakhir gagal', 'small text-danger'));
-    item.append(info,
+    item.append(avatar(a.user), info,
       button('Ubah', 'pencil', () => setForm(a)),
       button(a.active ? 'Jeda' : 'Lanjutkan', a.active ? 'pause-fill' : 'play', () => call('toggleAccount', a.user)),
       button('Hapus', 'trash', () => { if (confirm('Hapus @' + a.user + ' dari daftar pantau?')) call('removeAccount', a.user); }));
@@ -204,20 +321,27 @@ function setForm(a) {
   $('aAdd').textContent = a ? 'Simpan' : 'Tambah';
 }
 
+function photoItem(p, action) {
+  const item = el('div', '', 'list-group-item d-flex flex-wrap align-items-center gap-2 px-0');
+  const info = el('div', '', 'me-auto title');
+  info.append(el('div', '@' + p.user + ', ' + p.date, 'fw-semibold'), el('div', p.caption, 'small'));
+  const a = el('a', 'Buka di TikTok', 'btn btn-outline-secondary btn-sm');
+  a.href = 'https://www.tiktok.com/@' + encodeURIComponent(p.user) + '/photo/' + encodeURIComponent(p.id);
+  a.rel = 'noreferrer';
+  item.append(info, a, action);
+  return item;
+}
+
 function renderPhotos() {
-  const list = data.photos || [];
-  $('photoBtn').textContent = 'Foto (' + list.length + ')';
-  $('photoList').replaceChildren(...list.map(p => {
-    const item = el('div', '', 'list-group-item d-flex flex-wrap align-items-center gap-2 px-0');
-    const info = el('div', '', 'me-auto title');
-    info.append(el('div', '@' + p.user + ', ' + p.date, 'fw-semibold'), el('div', p.caption, 'small'));
-    const a = el('a', 'Buka di TikTok', 'btn btn-outline-secondary btn-sm');
-    a.href = 'https://www.tiktok.com/@' + encodeURIComponent(p.user) + '/photo/' + encodeURIComponent(p.id);
-    a.rel = 'noreferrer';
-    item.append(info, a, button('Sudah diunduh', 'check', () => call('photoDone', p.id)));
-    return item;
-  }));
+  const list = data.photos || [], done = data.donePhotos || [];
+  $('photoBtn').querySelector('span').textContent = 'Foto (' + list.length + ')';
+  $('photoList').replaceChildren(...list.map(p => photoItem(p, button('Sudah diunduh', 'check', () => {
+    if (confirm('Tandai foto ini sudah diunduh?')) call('photoDone', p.id);
+  }))));
   if (!list.length) $('photoList').textContent = 'Tidak ada postingan foto.';
+  $('doneBox').hidden = !done.length;
+  $('doneTitle').textContent = 'Sudah diunduh (' + done.length + ')';
+  $('doneList').replaceChildren(...done.map(p => photoItem(p, button('Kembalikan', 'arrow-counterclockwise', () => call('photoUndo', p.id)))));
 }
 
 function render() {
@@ -347,6 +471,12 @@ function setView(v) {
   saveHash();
   render();
 }
+$('dlVideo').onclick = () => openExport('video');
+$('dlPhoto').onclick = () => openExport('foto');
+$('dlCancel').onclick = () => $('dl').close();
+$('dlGo').onclick = download;
+$('dlName').oninput = () => { dlNamed = true; };
+$('dlAll').onchange = () => { $('dlUsers').querySelectorAll('input').forEach(i => i.checked = $('dlAll').checked); dlRefresh(); };
 $('vTable').onclick = () => setView('table');
 $('vGrid').onclick = () => setView('grid');
 $('aMode').onchange = () => { $('aSince').disabled = $('aMode').value !== 'sejak'; };
@@ -366,7 +496,16 @@ function theme() { document.documentElement.setAttribute('data-bs-theme', dark ?
 $('theme').onclick = () => { dark = !dark; saveHash(); theme(); };
 window.onhashchange = () => location.reload();
 theme();
-if (/^[\w-]{20,}$/.test(code)) call('getData');
+$('login').onsubmit = async e => {
+  e.preventDefault();
+  password = $('pw').value;
+  $('pw').value = '';
+  $('loginError').textContent = '';
+  $('loginBtn').disabled = true;
+  await call('getData');
+  $('loginBtn').disabled = false;
+};
+if (/^[\w-]{20,}$/.test(code)) lock();
 else { $('list').replaceChildren(); fail('Kode belum ada di alamat. Buka dengan format: alamat-halaman/#KODE-DEPLOYMENT'); }
 </script>
 </body>
