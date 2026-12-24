@@ -180,7 +180,11 @@ function actionsFor(r) {
 function titleCell(tag, r) {
   const box = el(tag, '', 'title');
   box.append(el('div', r.title || r.id, 'fw-semibold'));
-  if (r.error) box.append(el('div', r.error, 'small text-danger'));
+  if (r.error && /quotaExceeded|uploadLimitExceeded|rateLimitExceeded/.test(r.error)) {
+    const log = el('details', '', 'small text-body-secondary fw-normal');
+    log.append(el('summary', 'Lihat log'), el('div', r.error));
+    box.append(el('div', 'Menunggu limit YouTube', 'small text-warning-emphasis'), log);
+  } else if (r.error) box.append(el('div', r.error, 'small text-danger'));
   return box;
 }
 
