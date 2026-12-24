@@ -82,6 +82,14 @@
       <div class="col-12 col-md-2"><button id="aAdd" class="btn btn-primary w-100">Tambah</button></div>
     </div>
     <div class="form-text">Hanya akunmu sendiri atau yang pemiliknya sudah mengizinkan.</div>
+    <details id="batch" class="mt-2">
+      <summary>Tambah banyak sekaligus</summary>
+      <div class="small text-body-secondary my-2">Satu baris satu akun (username atau link profil). Folder dan pilihan video di atas berlaku untuk semuanya.</div>
+      <textarea id="bText" class="form-control mb-2" rows="5" aria-label="Daftar akun"></textarea>
+      <input id="bFile" type="file" accept=".txt,text/plain" class="form-control form-control-sm mb-2" aria-label="Pilih file txt">
+      <button id="bCheck" class="btn btn-outline-primary btn-sm">Periksa daftar</button>
+      <div id="bPreview" class="mt-2"></div>
+    </details>
     <div id="accList" class="list-group list-group-flush mt-2"></div>
   </div>
   <div id="photoPanel" class="card card-body mb-3" hidden><div class="mb-2"><button id="dlPhoto" class="btn btn-outline-primary btn-sm"><i class="bi bi-download me-1"></i>Download TXT</button></div><div id="photoList" class="list-group list-group-flush"></div>
@@ -199,10 +207,11 @@ function fail(message) {
   box.hidden = false;
 }
 
-// Password hanya disimpan selama halaman terbuka, tidak di browser
-let password = '';
+// Password tidak disimpan. Kunci sesi hanya ada selama halaman terbuka.
+let password = '', token = '';
 function lock(message) {
-  password = '';
+  password = token = '';
+  $('dl').close();
   document.body.classList.add('locked');
   $('login').hidden = false;
   $('loginError').textContent = message || '';
@@ -212,10 +221,11 @@ function lock(message) {
 async function call(fn, ...args) {
   try {
     const res = await fetch('https://script.google.com/macros/s/' + code + '/exec', {
-      method: 'POST', credentials: 'omit', body: JSON.stringify({fn, args, pw: password})
+      method: 'POST', credentials: 'omit', body: JSON.stringify({fn, args, token, pw: fn === 'login' ? password : undefined, device: phone.matches ? 'HP' : 'komputer'})
     });
     const out = await res.json();
     if (out.auth) return lock(out.error);
+    if (out.token) token = out.token;
     if (!out.ok) return alert(out.error);
     document.body.classList.remove('locked');
     $('login').hidden = true;
@@ -306,6 +316,43 @@ function download() {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   $('dl').close();
+}
+
+// Tambah banyak akun: periksa dulu, baru dikirim setelah dikonfirmasi
+function parseBatch(text, existing) {
+  const out = {add: [], exists: [], invalid: []};
+  text.split(/\r?\n/).map(l => l.trim()).filter(Boolean).forEach(line => {
+    const link = line.match(/tiktok\.com\/@([A-Za-z0-9._]+)/i);
+    const user = (link ? link[1] : line.replace(/^@/, '')).toLowerCase();
+    if (!/^[a-z0-9._]{2,24}$/.test(user)) out.invalid.push(line);
+    else if (existing.includes(user)) out.exists.push(user);
+    else if (!out.add.includes(user)) out.add.push(user);
+  });
+  return out;
+}
+
+const clearPreview = () => $('bPreview').replaceChildren();
+
+function previewBatch() {
+  if (editing) setForm();
+  const r = parseBatch($('bText').value, (data.accounts || []).map(a => a.user));
+  const folder = $('aFolder').value.trim(), mode = $('aMode').value, since = $('aSince').value;
+  const box = $('bPreview');
+  const line = (title, list, cls) => list.length && box.append(el('div', title + ' (' + list.length + '): ' + list.join(', '), 'small title ' + cls));
+  clearPreview();
+  line('Akan ditambah', r.add, 'text-success');
+  line('Sudah ada, dilewati', r.exists, 'text-body-secondary');
+  line('Tidak valid, dilewati', r.invalid, 'text-danger');
+  if (!r.add.length) return box.append(el('div', 'Tidak ada akun baru.', 'small'));
+  if (r.add.length > 50) return box.append(el('div', 'Maksimal 50 akun sekali tambah.', 'small text-danger'));
+  if (mode === 'sejak' && !since) return box.append(el('div', 'Isi tanggalnya dulu.', 'small text-danger'));
+  box.append(el('div', 'Folder: ' + (folder || 'sesuai username') + '. Video: ' + $('aMode').selectedOptions[0].text + (mode === 'sejak' ? ' ' + since : '') + '.', 'small mb-2'));
+  const ok = button('Konfirmasi tambah ' + r.add.length + ' akun', 'check', async () => {
+    ok.disabled = true;
+    if (await call('saveAccounts', r.add, folder, mode, since)) { $('bText').value = ''; clearPreview(); }
+    else ok.disabled = false;
+  });
+  box.append(ok);
 }
 
 function renderAccounts() {
@@ -504,7 +551,16 @@ $('dlName').oninput = () => { dlNamed = true; };
 $('dlAll').onchange = () => { $('dlUsers').querySelectorAll('input').forEach(i => i.checked = $('dlAll').checked); dlRefresh(); };
 $('vTable').onclick = () => setView('table');
 $('vGrid').onclick = () => setView('grid');
-$('aMode').onchange = () => { $('aSince').disabled = $('aMode').value !== 'sejak'; };
+$('aMode').onchange = () => { $('aSince').disabled = $('aMode').value !== 'sejak'; clearPreview(); };
+$('bText').oninput = $('aFolder').oninput = $('aSince').onchange = clearPreview;
+$('bCheck').onclick = previewBatch;
+$('bFile').onchange = async () => {
+  const file = $('bFile').files[0];
+  if (file && file.size <= 100000) $('bText').value = (await file.text()).replace(/^\uFEFF/, '');
+  else if (file) alert('File terlalu besar');
+  $('bFile').value = '';
+  clearPreview();
+};
 $('aAdd').onclick = async () => {
   if (await call('saveAccount', $('aUser').value, $('aFolder').value, $('aMode').value, $('aSince').value, !!editing)) setForm();
 };
@@ -527,7 +583,8 @@ $('login').onsubmit = async e => {
   $('pw').value = '';
   $('loginError').textContent = '';
   $('loginBtn').disabled = true;
-  await call('getData');
+  await call('login');
+  password = '';
   $('loginBtn').disabled = false;
 };
 if (/^[\w-]{20,}$/.test(code)) lock();
