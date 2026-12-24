@@ -32,6 +32,7 @@
     <span class="navbar-brand fw-semibold"><i class="bi bi-youtube text-danger me-2"></i>Pantauan</span>
     <div class="d-flex gap-2">
       <button id="accBtn" class="btn btn-outline-secondary btn-sm"><i class="bi bi-people me-1"></i>Akun</button>
+      <button id="photoBtn" class="btn btn-outline-secondary btn-sm">Foto</button>
       <button id="theme" class="btn btn-outline-secondary btn-sm" aria-label="Mode gelap"><i class="bi bi-moon-stars"></i></button>
       <button id="reload" class="btn btn-outline-secondary btn-sm" aria-label="Muat ulang"><i class="bi bi-arrow-clockwise"></i></button>
       <button id="pause" class="btn btn-warning btn-sm" disabled>Jeda upload</button>
@@ -42,15 +43,17 @@
   <div id="notice" class="alert alert-warning py-2" hidden></div>
   <div id="accPanel" class="card card-body mb-3" hidden>
     <div class="row g-2">
-      <div class="col-6 col-md-3"><input id="aUser" class="form-control" placeholder="Username TikTok"></div>
+      <div class="col-6 col-md-3"><input id="aUser" class="form-control" placeholder="Username atau link profil"></div>
       <div class="col-6 col-md-3"><input id="aFolder" class="form-control" list="folders" placeholder="Folder (kosong = username)"><datalist id="folders"></datalist></div>
-      <div class="col-6 col-md-2"><select id="aMode" class="form-select"><option value="baru">Video baru saja</option><option value="semua">Semua video</option><option value="sejak">Sejak tanggal</option></select></div>
+      <div class="col-6 col-md-2"><select id="aMode" class="form-select"><option value="semua">Semua video</option><option value="baru">Video baru saja</option><option value="sejak">Sejak tanggal</option></select></div>
       <div class="col-6 col-md-2"><input id="aSince" type="date" class="form-control" aria-label="Sejak tanggal" disabled></div>
       <div class="col-12 col-md-2"><button id="aAdd" class="btn btn-primary w-100">Tambah</button></div>
     </div>
     <div class="form-text">Hanya akunmu sendiri atau yang pemiliknya sudah mengizinkan.</div>
     <div id="accList" class="list-group list-group-flush mt-2"></div>
   </div>
+  <div id="photoPanel" class="card card-body mb-3" hidden><div id="photoList" class="list-group list-group-flush"></div></div>
+  <div id="estimate" class="small text-body-secondary mb-2"></div>
   <div class="row row-cols-4 g-2 mb-3" id="summary"></div>
   <div class="row g-2 mb-3">
     <div class="col-12 col-md-6"><input id="search" type="search" class="form-control" placeholder="Cari judul"></div>
@@ -76,7 +79,7 @@ let dark = !flags.includes('light');
 function saveHash() {
   history.replaceState(null, '', '#' + [code, view === 'grid' && 'grid', !dark && 'light'].filter(Boolean).join('&'));
 }
-let data = {rows: []}, status = '', shown = 50;
+let data = {rows: []}, status = '', shown = 50, editing = '';
 const $ = id => document.getElementById(id);
 // Bermasalah: upload gagal atau file ditahan
 const inStatus = (r, s) => !s || (s === 'Problem' ? r.status === 'Failed' || r.held : r.status === s);
@@ -128,7 +131,12 @@ function renderAccounts() {
     const info = el('div', '', 'me-auto title');
     info.append(el('div', '@' + a.user + (a.active ? '' : ' (dijeda)'), 'fw-semibold'),
       el('div', 'Folder ' + a.folder + ', ' + (since ? 'sejak ' + since : 'semua video'), 'small text-body-secondary'));
+    const mine = data.rows.filter(r => r.user === a.user);
+    const n = s => mine.filter(r => r.status === s).length;
+    info.append(el('div', 'Antre ' + n('Queued') + ', terupload ' + n('Done') + ', gagal upload ' + n('Failed'), 'small'));
+    if ((data.failedDownloads || []).includes(a.user)) info.append(el('div', 'Unduhan terakhir gagal', 'small text-danger'));
     item.append(info,
+      button('Ubah', 'pencil', () => setForm(a)),
       button(a.active ? 'Jeda' : 'Lanjutkan', a.active ? 'pause-fill' : 'play', () => call('toggleAccount', a.user)),
       button('Hapus', 'trash', () => { if (confirm('Hapus @' + a.user + ' dari daftar pantau?')) call('removeAccount', a.user); }));
     return item;
@@ -136,8 +144,37 @@ function renderAccounts() {
   if (!data.accounts) $('accList').textContent = 'Jalankan setupAccounts di Apps Script dulu.';
 }
 
+function setForm(a) {
+  editing = a ? a.user : '';
+  $('aUser').value = editing;
+  $('aUser').disabled = !!a;
+  $('aFolder').value = a ? a.folder : '';
+  $('aMode').value = a && a.since ? 'sejak' : 'semua';
+  $('aSince').value = a ? a.since.replace(/(\d{4})(\d\d)(\d\d)/, '$1-$2-$3') : '';
+  $('aSince').disabled = $('aMode').value !== 'sejak';
+  $('aAdd').textContent = a ? 'Simpan' : 'Tambah';
+}
+
+function renderPhotos() {
+  const list = data.photos || [];
+  $('photoBtn').textContent = 'Foto (' + list.length + ')';
+  $('photoList').replaceChildren(...list.map(p => {
+    const item = el('div', '', 'list-group-item d-flex flex-wrap align-items-center gap-2 px-0');
+    const info = el('div', '', 'me-auto title');
+    info.append(el('div', '@' + p.user + ', ' + p.date, 'fw-semibold'), el('div', p.caption, 'small'));
+    const a = el('a', 'Buka di TikTok', 'btn btn-outline-secondary btn-sm');
+    a.href = 'https://www.tiktok.com/@' + encodeURIComponent(p.user) + '/photo/' + encodeURIComponent(p.id);
+    a.rel = 'noreferrer';
+    item.append(info, a, button('Sudah diunduh', 'check', () => call('photoDone', p.id)));
+    return item;
+  }));
+  if (!list.length) $('photoList').textContent = 'Tidak ada postingan foto.';
+}
+
 function render() {
   renderAccounts();
+  renderPhotos();
+  $('estimate').textContent = data.daysLeft ? 'Antrean habis sekitar ' + data.daysLeft + ' hari lagi.' : '';
   $('pause').disabled = false;
   $('pause').textContent = data.paused ? 'Lanjutkan upload' : 'Jeda upload';
   $('pause').className = 'btn btn-sm ' + (data.paused ? 'btn-success' : 'btn-warning');
@@ -265,9 +302,9 @@ $('vGrid').onclick = () => setView('grid');
 $('accBtn').onclick = () => { $('accPanel').hidden = !$('accPanel').hidden; };
 $('aMode').onchange = () => { $('aSince').disabled = $('aMode').value !== 'sejak'; };
 $('aAdd').onclick = async () => {
-  if (await call('addAccount', $('aUser').value, $('aFolder').value, $('aMode').value, $('aSince').value))
-    $('aUser').value = $('aFolder').value = '';
+  if (await call('saveAccount', $('aUser').value, $('aFolder').value, $('aMode').value, $('aSince').value, !!editing)) setForm();
 };
+$('photoBtn').onclick = () => { $('photoPanel').hidden = !$('photoPanel').hidden; };
 $('reload').onclick = () => call('getData');
 $('pause').onclick = () => call('setPaused', !data.paused);
 $('user').onchange = $('folder').onchange = () => { shown = 50; render(); };
