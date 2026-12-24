@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html data-bs-theme="light">
+<head>
+<base target="_blank">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Pantauan upload</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+<style>
+  body{background:var(--bs-tertiary-bg)}
+  .stat{cursor:pointer;border:2px solid transparent}
+  .stat.on{border-color:var(--bs-primary)}
+  .thumb{width:112px;height:63px;object-fit:cover;flex:none}
+  .title{overflow-wrap:anywhere}
+  .grid-thumb{width:100%;aspect-ratio:16/9;object-fit:cover}
+  td{vertical-align:middle}
+  td.title{min-width:200px}
+</style>
+</head>
+<body>
+<nav class="navbar bg-body border-bottom sticky-top">
+  <div class="container" style="max-width:1200px">
+    <span class="navbar-brand fw-semibold"><i class="bi bi-youtube text-danger me-2"></i>Pantauan</span>
+    <div class="d-flex gap-2">
+      <button id="theme" class="btn btn-outline-secondary btn-sm" aria-label="Mode gelap"><i class="bi bi-moon-stars"></i></button>
+      <button id="reload" class="btn btn-outline-secondary btn-sm" aria-label="Muat ulang"><i class="bi bi-arrow-clockwise"></i></button>
+      <button id="pause" class="btn btn-warning btn-sm" disabled>Jeda upload</button>
+    </div>
+  </div>
+</nav>
+<main class="container py-3" style="max-width:1200px">
+  <div id="notice" class="alert alert-warning py-2" hidden></div>
+  <div class="row row-cols-3 row-cols-md-6 g-2 mb-3" id="summary"></div>
+  <div class="row g-2 mb-3">
+    <div class="col-12 col-md-6"><input id="search" type="search" class="form-control" placeholder="Cari judul"></div>
+    <div class="col-6 col-md-3"><select id="user" class="form-select"></select></div>
+    <div class="col-6 col-md-3"><select id="folder" class="form-select"></select></div>
+  </div>
+  <div class="d-flex justify-content-end mb-2">
+    <div class="btn-group btn-group-sm">
+      <button id="vTable" class="btn btn-outline-primary"><i class="bi bi-table me-1"></i>Tabel</button>
+      <button id="vGrid" class="btn btn-outline-primary"><i class="bi bi-grid me-1"></i>Grid</button>
+    </div>
+  </div>
+  <div id="list"><div class="text-center py-5"><div class="spinner-border"></div></div></div>
+  <div class="text-center mt-3"><button id="more" class="btn btn-outline-primary" hidden>Tampilkan lebih banyak</button></div>
+</main>
+<script>
+const LABEL = {Queued:'Antre', Processing:'Diproses', Done:'Selesai', Failed:'Gagal', Paused:'Dijeda'};
+const COLOR = {Queued:'secondary', Processing:'primary', Done:'success', Failed:'danger', Paused:'warning'};
+// Alamat: .../#KODE atau .../#KODE&grid&dark  (tidak ada yang disimpan di browser)
+const [code, ...flags] = location.hash.slice(1).split('&');
+let view = flags.includes('grid') ? 'grid' : 'table';
+let dark = flags.includes('dark');
+function saveHash() {
+  history.replaceState(null, '', '#' + [code, view === 'grid' && 'grid', dark && 'dark'].filter(Boolean).join('&'));
+}
+let data = {rows: []}, status = '', shown = 50;
+const $ = id => document.getElementById(id);
+
+function el(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+function button(text, icon, fn) {
+  const b = el('button', '', 'btn btn-outline-secondary btn-sm');
+  b.append(el('i', '', 'bi bi-' + icon + ' me-1'), text); b.onclick = fn; return b;
+}
+
+function fail(message) {
+  $('notice').textContent = message;
+  $('notice').hidden = false;
+}
+
+// credentials 'omit': tidak mengirim login Google, jadi banyak akun tidak mengganggu
+async function call(fn, ...args) {
+  try {
+    const res = await fetch('https://script.google.com/macros/s/' + code + '/exec', {
+      method: 'POST', credentials: 'omit', body: JSON.stringify({fn, args})
+    });
+    const out = await res.json();
+    if (!out.ok) return alert(out.error);
+    data = out.data;
+    render();
+  } catch (e) {
+    fail('Tidak bisa terhubung ke Apps Script. Cek kode di alamat dan akses deployment (Anyone).');
+  }
+}
+
+function options(select, all, values) {
+  const current = select.value;
+  select.replaceChildren(new Option(all, ''), ...[...new Set(values)].sort().map(v => new Option(v, v)));
+  select.value = values.includes(current) ? current : '';
+}
+
+function render() {
+  $('pause').disabled = false;
+  $('pause').textContent = data.paused ? 'Lanjutkan upload' : 'Jeda upload';
+  $('pause').className = 'btn btn-sm ' + (data.paused ? 'btn-success' : 'btn-warning');
+  $('notice').textContent = [
+    data.paused ? 'Upload sedang dijeda.' : '',
+    data.limitUntil ? 'Kena limit YouTube, lanjut setelah ' + data.limitUntil + ' WIB.' : ''
+  ].join(' ').trim();
+  $('notice').hidden = !$('notice').textContent;
+  options($('user'), 'Semua akun', data.rows.map(r => r.user));
+  options($('folder'), 'Semua folder', data.rows.map(r => r.folder));
+
+  const scoped = data.rows.filter(r =>
+    (!$('user').value || r.user === $('user').value) && (!$('folder').value || r.folder === $('folder').value) &&
+    r.title.toLowerCase().includes($('search').value.toLowerCase()));
+
+  $('summary').replaceChildren(...['', ...Object.keys(LABEL)].map(s => {
+    const count = s ? scoped.filter(r => r.status === s).length : scoped.length;
+    const col = el('div', '', 'col');
+    const box = el('div', '', 'card stat h-100 text-center p-2' + (s === status ? ' on' : ''));
+    box.append(el('div', String(count), 'fs-4 fw-bold text-' + (COLOR[s] || 'body')), el('div', LABEL[s] || 'Semua', 'small text-body-secondary'));
+    box.onclick = () => { status = s; shown = 50; render(); };
+    col.append(box);
+    return col;
+  }));
+
+  const rows = scoped.filter(r => !status || r.status === status);
+  $('vTable').classList.toggle('active', view === 'table');
+  $('vGrid').classList.toggle('active', view === 'grid');
+  $('list').replaceChildren((view === 'grid' ? grid : table)(rows.slice(0, shown)));
+  if (!rows.length) $('list').replaceChildren(el('div', 'Tidak ada video.', 'text-center text-body-secondary py-5'));
+  $('more').hidden = rows.length <= shown;
+}
+
+const videoId = r => (r.link.match(/^https:\/\/youtu\.be\/([\w-]+)$/) || [])[1];
+
+function thumbnail(r, cls) {
+  if (videoId(r)) {
+    const img = el('img', '', cls); img.src = 'https://i.ytimg.com/vi/' + videoId(r) + '/mqdefault.jpg'; img.alt = ''; img.loading = 'lazy';
+    return img;
+  }
+  const box = el('div', '', cls + ' bg-secondary-subtle d-flex align-items-center justify-content-center');
+  box.append(el('i', '', 'bi bi-film fs-4'));
+  return box;
+}
+
+const badge = r => el('span', LABEL[r.status] || r.status, 'badge text-bg-' + (COLOR[r.status] || 'secondary'));
+
+function actionsFor(r) {
+  const actions = el('div', '', 'd-flex flex-wrap gap-2');
+  if (videoId(r)) {
+    const a = el('a', '', 'btn btn-outline-danger btn-sm'); a.href = r.link;
+    a.append(el('i', '', 'bi bi-play-fill me-1'), 'Tonton'); actions.append(a);
+  }
+  if (['Queued', 'Paused', 'Failed'].includes(r.status)) {
+    actions.append(button('Judul', 'pencil', () => {
+      const title = prompt('Judul baru (maks. 100 karakter)', r.title);
+      if (title !== null) call('saveTitle', r.id, title);
+    }));
+  }
+  if (r.status === 'Queued') actions.append(button('Jeda', 'pause-fill', () => call('videoAction', r.id, 'pause')));
+  if (r.status === 'Paused') actions.append(button('Lanjutkan', 'play', () => call('videoAction', r.id, 'resume')));
+  if (r.status === 'Failed') actions.append(button('Ulangi', 'arrow-repeat', () => call('videoAction', r.id, 'retry')));
+  return actions;
+}
+
+function titleCell(tag, r) {
+  const box = el(tag, '', 'title');
+  box.append(el('div', r.title || r.id, 'fw-semibold'));
+  if (r.error) box.append(el('div', r.error, 'small text-danger'));
+  return box;
+}
+
+function table(rows) {
+  const wrap = el('div', '', 'card shadow-sm table-responsive');
+  const t = el('table', '', 'table table-hover mb-0');
+  const head = t.createTHead().insertRow();
+  ['', 'Judul', 'Akun', 'Folder', 'Status', 'Diupload', 'Aksi'].forEach(name => head.append(el('th', name)));
+  const body = t.createTBody();
+  rows.forEach(r => {
+    const tr = body.insertRow();
+    tr.insertCell().append(thumbnail(r, 'thumb rounded'));
+    tr.append(titleCell('td', r), el('td', r.user), el('td', r.folder));
+    tr.insertCell().append(badge(r));
+    tr.append(el('td', r.uploadedAt || '-', 'text-nowrap small'));
+    tr.insertCell().append(actionsFor(r));
+  });
+  wrap.append(t);
+  return wrap;
+}
+
+function grid(rows) {
+  const g = el('div', '', 'row row-cols-2 row-cols-md-3 row-cols-lg-4 g-2');
+  rows.forEach(r => {
+    const col = el('div', '', 'col');
+    const card = el('div', '', 'card shadow-sm h-100');
+    const body = el('div', '', 'card-body p-2 d-flex flex-column gap-2');
+    const meta = el('div', '', 'small text-body-secondary title');
+    meta.append(badge(r), ' ' + [r.user, r.folder, r.uploadedAt].filter(Boolean).join(' · '));
+    const actions = actionsFor(r);
+    actions.classList.add('mt-auto');
+    body.append(titleCell('div', r), meta, actions);
+    card.append(thumbnail(r, 'card-img-top grid-thumb'), body);
+    col.append(card);
+    g.append(col);
+  });
+  return g;
+}
+
+function setView(v) {
+  view = v;
+  saveHash();
+  render();
+}
+$('vTable').onclick = () => setView('table');
+$('vGrid').onclick = () => setView('grid');
+$('reload').onclick = () => call('getData');
+$('pause').onclick = () => call('setPaused', !data.paused);
+$('user').onchange = $('folder').onchange = () => { shown = 50; render(); };
+$('more').onclick = () => { shown += 50; render(); };
+$('search').oninput = () => { shown = 50; render(); };
+function theme() { document.documentElement.setAttribute('data-bs-theme', dark ? 'dark' : 'light'); }
+$('theme').onclick = () => { dark = !dark; saveHash(); theme(); };
+window.onhashchange = () => location.reload();
+theme();
+if (/^[\w-]{20,}$/.test(code)) call('getData');
+else { $('list').replaceChildren(); fail('Kode belum ada di alamat. Buka dengan format: alamat-halaman/#KODE-DEPLOYMENT'); }
+</script>
+</body>
+</html>
