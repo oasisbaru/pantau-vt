@@ -31,6 +31,7 @@
   <div class="container" style="max-width:1200px">
     <span class="navbar-brand fw-semibold"><i class="bi bi-youtube text-danger me-2"></i>Pantauan</span>
     <div class="d-flex gap-2">
+      <button id="accBtn" class="btn btn-outline-secondary btn-sm"><i class="bi bi-people me-1"></i>Akun</button>
       <button id="theme" class="btn btn-outline-secondary btn-sm" aria-label="Mode gelap"><i class="bi bi-moon-stars"></i></button>
       <button id="reload" class="btn btn-outline-secondary btn-sm" aria-label="Muat ulang"><i class="bi bi-arrow-clockwise"></i></button>
       <button id="pause" class="btn btn-warning btn-sm" disabled>Jeda upload</button>
@@ -39,6 +40,17 @@
 </nav>
 <main class="container py-3" style="max-width:1200px">
   <div id="notice" class="alert alert-warning py-2" hidden></div>
+  <div id="accPanel" class="card card-body mb-3" hidden>
+    <div class="row g-2">
+      <div class="col-6 col-md-3"><input id="aUser" class="form-control" placeholder="Username TikTok"></div>
+      <div class="col-6 col-md-3"><input id="aFolder" class="form-control" list="folders" placeholder="Folder (kosong = username)"><datalist id="folders"></datalist></div>
+      <div class="col-6 col-md-2"><select id="aMode" class="form-select"><option value="baru">Video baru saja</option><option value="semua">Semua video</option><option value="sejak">Sejak tanggal</option></select></div>
+      <div class="col-6 col-md-2"><input id="aSince" type="date" class="form-control" aria-label="Sejak tanggal" disabled></div>
+      <div class="col-12 col-md-2"><button id="aAdd" class="btn btn-primary w-100">Tambah</button></div>
+    </div>
+    <div class="form-text">Hanya akunmu sendiri atau yang pemiliknya sudah mengizinkan.</div>
+    <div id="accList" class="list-group list-group-flush mt-2"></div>
+  </div>
   <div class="row row-cols-4 g-2 mb-3" id="summary"></div>
   <div class="row g-2 mb-3">
     <div class="col-12 col-md-6"><input id="search" type="search" class="form-control" placeholder="Cari judul"></div>
@@ -95,6 +107,7 @@ async function call(fn, ...args) {
     if (!out.ok) return alert(out.error);
     data = out.data;
     render();
+    return true;
   } catch (e) {
     fail('Tidak bisa terhubung ke Apps Script. Cek kode di alamat dan akses deployment (Anyone).');
   }
@@ -106,7 +119,25 @@ function options(select, all, values) {
   select.value = values.includes(current) ? current : '';
 }
 
+function renderAccounts() {
+  const list = data.accounts || [];
+  $('folders').replaceChildren(...[...new Set(list.map(a => a.folder))].map(f => new Option(f)));
+  $('accList').replaceChildren(...list.map(a => {
+    const item = el('div', '', 'list-group-item d-flex flex-wrap align-items-center gap-2 px-0');
+    const since = a.since.replace(/(\d{4})(\d\d)(\d\d)/, '$3-$2-$1');
+    const info = el('div', '', 'me-auto title');
+    info.append(el('div', '@' + a.user + (a.active ? '' : ' (dijeda)'), 'fw-semibold'),
+      el('div', 'Folder ' + a.folder + ', ' + (since ? 'sejak ' + since : 'semua video'), 'small text-body-secondary'));
+    item.append(info,
+      button(a.active ? 'Jeda' : 'Lanjutkan', a.active ? 'pause-fill' : 'play', () => call('toggleAccount', a.user)),
+      button('Hapus', 'trash', () => { if (confirm('Hapus @' + a.user + ' dari daftar pantau?')) call('removeAccount', a.user); }));
+    return item;
+  }));
+  if (!data.accounts) $('accList').textContent = 'Jalankan setupAccounts di Apps Script dulu.';
+}
+
 function render() {
+  renderAccounts();
   $('pause').disabled = false;
   $('pause').textContent = data.paused ? 'Lanjutkan upload' : 'Jeda upload';
   $('pause').className = 'btn btn-sm ' + (data.paused ? 'btn-success' : 'btn-warning');
@@ -231,6 +262,12 @@ function setView(v) {
 }
 $('vTable').onclick = () => setView('table');
 $('vGrid').onclick = () => setView('grid');
+$('accBtn').onclick = () => { $('accPanel').hidden = !$('accPanel').hidden; };
+$('aMode').onchange = () => { $('aSince').disabled = $('aMode').value !== 'sejak'; };
+$('aAdd').onclick = async () => {
+  if (await call('addAccount', $('aUser').value, $('aFolder').value, $('aMode').value, $('aSince').value))
+    $('aUser').value = $('aFolder').value = '';
+};
 $('reload').onclick = () => call('getData');
 $('pause').onclick = () => call('setPaused', !data.paused);
 $('user').onchange = $('folder').onchange = () => { shown = 50; render(); };
