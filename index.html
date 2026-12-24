@@ -111,11 +111,11 @@
       <li>Di komputer, buat profil browser baru dan login ke TikTok.</li>
       <li>Pasang ekstensi pengekspor cookies.txt tepercaya, cek penerbit dan ulasannya.</li>
       <li>Buka tiktok.com, ekspor cookies situs ini saja (format Netscape). Jangan logout.</li>
-      <li>Ganti nama file jadi <code>cookies1.txt</code> (akun kedua: <code>cookies2.txt</code>).</li>
-      <li>Upload ke folder <code>unduh-vt-state</code> di Google Drive. Kalau mengganti, hapus file lama dulu supaya tidak ada dua.</li>
-      <li>Hapus file cookies dari komputer.</li>
+      <li>Pilih filenya di slot atas. Nama file bebas.</li>
+      <li>Hapus file cookies dari perangkat.</li>
     </ol>
-    <p class="small mb-0">Jangan bagikan folder itu, dan jangan kirim isi cookies ke chat. Kalau bocor, logout dari semua perangkat dan ganti password.</p>
+    <p class="small mb-2">Jangan bagikan folder unduh-vt-state, dan jangan kirim isi cookies ke chat. Kalau bocor, logout dari semua perangkat dan ganti password.</p>
+    <details class="small"><summary>Riwayat</summary><div id="cookieLog" class="mt-1"></div></details>
   </div>
 </main>
 </div>
@@ -144,16 +144,40 @@ let data = {rows: []}, status = '', shown = 50, editing = '';
 const $ = id => document.getElementById(id);
 const phone = matchMedia('(max-width:767px)');
 const PAGES = {videoBtn: 'videoPage', accBtn: 'accPanel', photoBtn: 'photoPanel', helpBtn: 'helpPanel'};
-const STATE = {ok: 'aktif', kosong: 'belum diisi', segera: 'segera habis', kedaluwarsa: 'kedaluwarsa', 'tanpa-sesi': 'tidak berisi sesi login', cek: 'perlu dicek'};
+const STATE = {menunggu: 'menunggu dicek pengunduh', ok: 'aktif', kosong: 'belum diisi', segera: 'segera habis', kedaluwarsa: 'kedaluwarsa', 'tanpa-sesi': 'tidak berisi sesi login', cek: 'perlu dicek'};
+
+const when = ms => new Date(ms).toLocaleString('id-ID', {timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short'}) + ' WIB';
 
 function renderCookies() {
-  const [repo, ...slots] = data.cookies || [];
-  const box = $('cookieState');
-  box.replaceChildren(...slots.map(l => { const [n, s] = l.trim().split(' '); return el('div', 'Slot ' + n + ': ' + (STATE[s] || s)); }));
-  if (!repo) return box.replaceChildren(el('div', 'Status muncul setelah pengunduh jalan sekali.'));
-  const a = el('a', 'Buka Google Drive', 'btn btn-outline-primary btn-sm mt-2');
-  a.href = 'https://drive.google.com/drive/search?q=unduh-vt-state';
-  box.append(a);
+  $('cookieState').replaceChildren(...(data.cookieSlots || []).map(c => {
+    const box = el('div', '', 'border rounded p-3 mb-2');
+    box.append(el('div', c.name, 'fw-semibold'),
+      el('div', 'Status: ' + (STATE[c.status] || c.status), 'small'),
+      el('div', c.saved ? 'Sudah ada, diupload ' + when(c.time) + (c.expires ? ', berlaku sampai ' + when(c.expires) : '') : 'Belum ada file', 'small text-body-secondary mb-2'));
+    const input = el('input', '', 'form-control form-control-sm');
+    input.type = 'file';
+    input.accept = '.txt,text/plain';
+    input.setAttribute('aria-label', 'Upload cookies ' + c.name);
+    input.onchange = async () => {
+      const file = input.files[0];
+      if (!file || (c.saved && !confirm('Ganti cookies ' + c.name + '?'))) return input.value = '';
+      if (file.size > 200000) { input.value = ''; return alert('File terlalu besar, ekspor cookies tiktok.com saja'); }
+      input.disabled = true;
+      if (await call('saveCookies', c.slot, await file.text())) alert('Cookies ' + c.name + ' tersimpan. Hapus file cookies dari perangkat ini.');
+      input.disabled = false;
+      input.value = '';
+    };
+    box.append(input);
+    if (c.saved) {
+      const remove = button('Hapus', 'trash', () => { if (confirm('Hapus cookies ' + c.name + '?')) call('removeCookies', c.slot); });
+      remove.classList.add('mt-2');
+      box.append(remove);
+    }
+    return box;
+  }));
+  const log = data.cookieLog || [];
+  $('cookieLog').replaceChildren(...log.map(x => el('div', when(x.time) + ': ' + x.name + ' ' + x.action)));
+  if (!log.length) $('cookieLog').textContent = 'Belum ada riwayat.';
 }
 // Bermasalah: upload gagal atau file ditahan
 const inStatus = (r, s) => !s || (s === 'Problem' ? r.status === 'Failed' || r.held : r.status === s);
