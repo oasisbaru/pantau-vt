@@ -111,10 +111,11 @@
       <li>Di komputer, buat profil browser baru dan login ke TikTok.</li>
       <li>Pasang ekstensi pengekspor cookies.txt tepercaya, cek penerbit dan ulasannya.</li>
       <li>Buka tiktok.com, ekspor cookies situs ini saja (format Netscape). Jangan logout.</li>
-      <li>Di GitHub: Settings, Secrets and variables, Actions. Simpan sebagai <code>TIKTOK_COOKIES_1</code> atau <code>TIKTOK_COOKIES_2</code>.</li>
-      <li>Hapus file cookies.txt dari komputer.</li>
+      <li>Ganti nama file jadi <code>cookies1.txt</code> (akun kedua: <code>cookies2.txt</code>).</li>
+      <li>Upload ke folder <code>unduh-vt-state</code> di Google Drive. Kalau mengganti, hapus file lama dulu supaya tidak ada dua.</li>
+      <li>Hapus file cookies dari komputer.</li>
     </ol>
-    <p class="small mb-0">Jangan kirim isi cookies ke chat, Sheet, Drive, atau kode. Kalau bocor, logout dari semua perangkat dan ganti password.</p>
+    <p class="small mb-0">Jangan bagikan folder itu, dan jangan kirim isi cookies ke chat. Kalau bocor, logout dari semua perangkat dan ganti password.</p>
   </div>
 </main>
 </div>
@@ -150,8 +151,8 @@ function renderCookies() {
   const box = $('cookieState');
   box.replaceChildren(...slots.map(l => { const [n, s] = l.trim().split(' '); return el('div', 'Slot ' + n + ': ' + (STATE[s] || s)); }));
   if (!repo) return box.replaceChildren(el('div', 'Status muncul setelah pengunduh jalan sekali.'));
-  const a = el('a', 'Buka Secrets di GitHub', 'btn btn-outline-primary btn-sm mt-2');
-  a.href = 'https://github.com/' + repo.trim() + '/settings/secrets/actions';
+  const a = el('a', 'Buka Google Drive', 'btn btn-outline-primary btn-sm mt-2');
+  a.href = 'https://drive.google.com/drive/search?q=unduh-vt-state';
   box.append(a);
 }
 // Bermasalah: upload gagal atau file ditahan
